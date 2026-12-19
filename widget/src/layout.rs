@@ -21,14 +21,19 @@
 //! How big the numerals get and how they are arranged. All pure arithmetic on
 //! the font's metrics, so it is tested without a renderer.
 //!
-//! A real typeface keeps its proportions, so the numerals fill a viewport in
-//! one direction and are centred in the other. Each viewport takes whichever
-//! arrangement gives the largest numerals:
+//! A real typeface keeps its proportions, so on most viewports the numerals
+//! fill one direction and are centred in the other. Each of those viewports
+//! takes whichever arrangement gives the largest numerals:
 //!
 //! - **Inline**: `HH:MM` or `HH:MM:SS` in one row — wins on wide viewports
 //!   (medium 2×1, fullscreen), where it spans the width.
-//! - **Stacked**: hours over minutes (over seconds) — wins on boxy ones
-//!   (small 1×1, large 2×2), where each row fills its share of the height.
+//! - **Stacked**: hours over minutes (over seconds) — wins on the large 2×2
+//!   tile, where each row fills its share of the height.
+//!
+//! The small 1×1 tile is the exception. Stacked Deck Sans Bold figures are
+//! widened until each row spans the tile and the pair fills the height, so
+//! the clock uses the whole small area. The face's dotted zero stays distinct
+//! from the other digits at that width.
 //!
 //! The small size never shows seconds: three rows there would be too small
 //! to read from across a room.
@@ -95,12 +100,29 @@ impl Arrangement {
     }
 }
 
+/// Inset on the small tile, in px, so the widened figures clear the edge.
+pub const STRETCH_INSET: u32 = 4;
+/// Gap between the hour and minute rows on the small tile, in px.
+pub const STRETCH_GAP: u32 = 8;
+
 /// The arrangement and font size for one viewport.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {
     pub arrangement: Arrangement,
     /// Font size in px, whole so glyphs rasterise the same every tick.
+    /// Unused for drawing when [`Self::stretch`] is set.
     pub font_size: u32,
+    /// Widen each stacked figure so the small tile fills edge to edge.
+    pub stretch: bool,
+}
+
+/// Pixel boxes for a stretched small tile: two digit columns, two rows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StretchGrid {
+    pub inset: f32,
+    pub digit_w: f32,
+    pub row_h: f32,
+    pub gap: f32,
 }
 
 impl Layout {
@@ -111,7 +133,10 @@ impl Layout {
         let seconds = show_seconds && SizeVariant::closest(width, height) != SizeVariant::Small;
         let inline = Arrangement::Inline { seconds };
         let stacked = Arrangement::Stacked { seconds };
-        let arrangement = if stacked.fit(w, h) > inline.fit(w, h) {
+        let small = SizeVariant::closest(width, height) == SizeVariant::Small;
+        let arrangement = if small {
+            Arrangement::Stacked { seconds: false }
+        } else if stacked.fit(w, h) > inline.fit(w, h) {
             stacked
         } else {
             inline
@@ -119,7 +144,27 @@ impl Layout {
         Self {
             arrangement,
             font_size: floor_px(arrangement.fit(w, h)),
+            stretch: small,
         }
+    }
+
+    /// Digit boxes that fill a small tile. `None` when this layout keeps
+    /// the face's own proportions.
+    #[must_use]
+    pub fn stretch_grid(&self, width: u32, height: u32) -> Option<StretchGrid> {
+        if !self.stretch {
+            return None;
+        }
+        let inset = px(STRETCH_INSET);
+        let gap = px(STRETCH_GAP);
+        let inner_w = (px(width) - 2.0 * inset).max(2.0);
+        let inner_h = (px(height) - 2.0 * inset - gap).max(2.0);
+        Some(StretchGrid {
+            inset,
+            digit_w: inner_w / 2.0,
+            row_h: inner_h / 2.0,
+            gap,
+        })
     }
 
     #[must_use]
@@ -217,11 +262,27 @@ mod tests {
     #[wasm_test]
     fn small_stacks_hours_over_minutes_and_drops_seconds() {
         for seconds in [false, true] {
-            assert_eq!(
-                layout(SMALL, seconds).arrangement,
-                Arrangement::Stacked { seconds: false }
-            );
+            let laid = layout(SMALL, seconds);
+            assert_eq!(laid.arrangement, Arrangement::Stacked { seconds: false });
+            assert!(laid.stretch);
         }
+    }
+
+    #[wasm_test]
+    fn small_stretch_fills_the_tile() {
+        let laid = layout(SMALL, true);
+        let grid = laid
+            .stretch_grid(SMALL.0, SMALL.1)
+            .expect("small stretches");
+        let width = grid.inset * 2.0 + grid.digit_w * 2.0;
+        let height = grid.inset * 2.0 + grid.row_h * 2.0 + grid.gap;
+        assert!((width - px(SMALL.0)).abs() < 0.01, "width {width}");
+        assert!((height - px(SMALL.1)).abs() < 0.01, "height {height}");
+        assert!(
+            layout(MEDIUM, true)
+                .stretch_grid(MEDIUM.0, MEDIUM.1)
+                .is_none()
+        );
     }
 
     #[wasm_test]
@@ -252,10 +313,11 @@ mod tests {
 
     #[wasm_test]
     fn numerals_fit_and_fill_one_direction() {
-        let viewports = [SMALL, MEDIUM, LARGE, FULL, (320, 240), (480, 320)];
+        let viewports = [MEDIUM, LARGE, FULL, (480, 320)];
         for (w, h) in viewports {
             for seconds in [false, true] {
                 let l = layout((w, h), seconds);
+                assert!(!l.stretch);
                 let edge = round_px(px(w.min(h)) * EDGE);
                 let (cw, ch) = l.content();
                 let (aw, ah) = (w - 2 * edge, h - 2 * edge);

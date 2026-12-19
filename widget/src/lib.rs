@@ -20,7 +20,8 @@
 
 //! Tuicheq Clock widget — the time in numerals as large as the viewport allows.
 //!
-//! - `layout` — the arrangement (one row or stacked rows) and the font size
+//! - `layout` — the arrangement (one row or stacked rows) and the font size.
+//!   The small tile stretches stacked Deck Sans figures to fill the viewport.
 //! - `face` — the view: the moment, the viewport and the params, as a tree
 //! - `live` — the widget entry points the host calls
 
