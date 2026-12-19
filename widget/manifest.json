@@ -1,7 +1,7 @@
 {
   "$schema": "../../bmc-widget-manifest/manifest.schema.json",
   "uid": "6aa295bb-9699-4175-b7e1-e0b789ee2259",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "Tuicheq Clock",
   "description": "Edge-to-edge digital clock in large numerals. The small size fills the tile.",
   "author": {

@@ -36,10 +36,10 @@ The clock turns red in night mode and follows the Deck's 12/24-hour setting.
 
 The widget builds inside the Deck software, [BraiinsForge/bmc-main](https://github.com/BraiinsForge/bmc-main):
 
-1. Copy `widget/` to `widgets-wasm/tuicheq-clock/` in a bmc-main checkout.
-2. Add `"tuicheq-clock"` to the workspace members in `widgets-wasm/Cargo.toml`.
-3. Build with `cargo build --release --manifest-path widgets-wasm/Cargo.toml -p tuicheq-clock --target wasm32-unknown-unknown`.
-4. Package it as described in bmc-main's `docs/uploading-wasm-widgets.md`.
+1. Check out the bmc-main tag of the firmware the Deck runs, for example `v26.11`, with its Git LFS files. The Deck runs widgets built against its own SDK or an older one.
+2. Run `scripts/package.sh /path/to/bmc-main`. It needs `cargo` and `nix-store`, and writes `tuicheq-clock.nar`.
+
+The script copies `widget/` into the checkout, builds it, and packages it as the Deck's own widget build does. That includes `bmc-wasm-assets extract`, which moves the digit outlines out of the module into `lib/assets/`. Skip it and the Deck installs the widget but refuses to run the module, so no clock appears.
 
 ## License
 
