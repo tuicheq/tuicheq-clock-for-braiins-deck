@@ -28,6 +28,22 @@ use bmc_wasm_sdk::*;
 use crate::layout::{Arrangement, Layout};
 use crate::manifest_params::{DigitColor, Params};
 
+/// Deck Sans Bold figures, as outlines, so the small tile can widen them
+/// without the host text shaper. The dotted zero is what keeps `0` readable
+/// once the digits are stretched across the tile.
+const DIGIT_FIGURES: [Svg; 10] = [
+    include_svg!("assets/digits/0.svg"),
+    include_svg!("assets/digits/1.svg"),
+    include_svg!("assets/digits/2.svg"),
+    include_svg!("assets/digits/3.svg"),
+    include_svg!("assets/digits/4.svg"),
+    include_svg!("assets/digits/5.svg"),
+    include_svg!("assets/digits/6.svg"),
+    include_svg!("assets/digits/7.svg"),
+    include_svg!("assets/digits/8.svg"),
+    include_svg!("assets/digits/9.svg"),
+];
+
 /// A moment, the viewport it is drawn into and the operator's params.
 #[derive(Clone, Debug)]
 pub struct ViewData {
@@ -127,6 +143,13 @@ pub fn clock_view(view: &ViewData) -> Node {
     face(view.viewport, &layout, &reading, palette)
 }
 
+fn digit_figure(ch: char) -> &'static Svg {
+    let index = ch
+        .to_digit(10)
+        .expect("BUG: clock figures are decimal digits");
+    &DIGIT_FIGURES[index as usize]
+}
+
 /// The tree for `reading` arranged by `layout`.
 #[must_use]
 pub fn face(
@@ -135,6 +158,9 @@ pub fn face(
     reading: &Reading,
     palette: Palette,
 ) -> Node {
+    if let Some(grid) = layout.stretch_grid(viewport.width, viewport.height) {
+        return stretched_face(viewport, &grid, reading, palette);
+    }
     let cell = |ch: Option<char>, w: u32, color: Color| {
         let style = style!(
             size: layout.font_size,
@@ -200,6 +226,43 @@ pub fn face(
             cross_align: CrossAlign::Center,
         ),
         rows,
+    )
+}
+
+/// Small tile: hours over minutes, each Deck Sans figure widened to fill its half.
+fn stretched_face(
+    viewport: WidgetViewport,
+    grid: &crate::layout::StretchGrid,
+    reading: &Reading,
+    palette: Palette,
+) -> Node {
+    let mut draws = Vec::with_capacity(4);
+    let rows = [reading.hours, reading.minutes];
+    for (row, digits) in rows.iter().enumerate() {
+        #[expect(clippy::cast_precision_loss, reason = "a stacked clock has two rows")]
+        let y = grid.inset + row as f32 * (grid.row_h + grid.gap);
+        for (col, digit) in digits.iter().enumerate() {
+            let Some(ch) = digit else {
+                continue;
+            };
+            #[expect(clippy::cast_precision_loss, reason = "a clock row has two digits")]
+            let x = grid.inset + col as f32 * grid.digit_w;
+            draws.push(
+                Draw::svg(
+                    x,
+                    y,
+                    grid.digit_w,
+                    grid.row_h,
+                    digit_figure(*ch),
+                    palette.digits,
+                )
+                .with_anti_alias(),
+            );
+        }
+    }
+    canvas(
+        props!(width: px(viewport.width), height: px(viewport.height)),
+        draws,
     )
 }
 
@@ -272,7 +335,8 @@ mod tests {
         };
         assert_eq!(count(1280, 480, true), 8);
         assert_eq!(count(638, 238, false), 5);
-        assert_eq!(count(317, 238, true), 4);
+        // The small tile is one canvas of widened figures, not a canvas per digit.
+        assert_eq!(count(317, 238, true), 1);
         assert_eq!(count(638, 480, true), 6);
     }
 }

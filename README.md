@@ -16,12 +16,12 @@ Keep the Deck on the latest firmware. To update, install a newer `.nar` the same
 
 | Size | Layout |
 | --- | --- |
-| Small (1×1) | hours on top, minutes below |
+| Small (1×1) | hours on top, minutes below, widened to fill the tile |
 | Medium (2×1) | `HH:MM` or `HH:MM:SS` in one row, side to side |
 | Large (2×2) | hours over minutes (over seconds), stacked |
 | Fullscreen | `HH:MM` or `HH:MM:SS` in one row, side to side |
 
-The numerals use the Deck's own font, Braiins Deck Sans Bold, as large as each size allows.
+The numerals use Braiins Deck Sans Bold. Its dotted zero stays readable when the small tile widens the figures to fill the area. The other sizes keep the face's own proportions, as large as each size allows.
 
 ## Settings
 
